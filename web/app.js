@@ -5,7 +5,7 @@ import { drawGantt, wireGantt } from './gantt.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const num = n => String(Math.round(n * 10) / 10).replace('.', ',');
-const COLS = { backlog: 'Бэклог', todo: 'Взяли', doing: 'Делаем', review: 'Проверяем', done: 'Готово', dropped: 'Не делаем' };
+const COLS = { backlog: 'Бэклог', todo: 'Взяли', doing: 'Делаем', review: 'Проверяем', demo: 'Демо', done: 'Готово', dropped: 'Не делаем' };
 const KINDS = { idea: 'идея', task: 'дело', bug: 'проблема' };
 const MARKS = { milestone: 'веха', release: 'релиз' };
 const TABS = ['sprint', 'gantt', 'marks'];
@@ -107,7 +107,7 @@ function guess(t) {
 function card(t) {
   const marks = [
     ['', `#${t.id}`], ['', guess(t)], ['', t.tags],
-    ['asks', t.question && 'ждёт автора'],
+    ['asks', t.question && (t.col === 'demo' ? 'посмотри' : 'ждёт автора')],
     ['wait', t.waits.length && t.col !== 'done' && `ждёт ${t.waits.map(i => `#${i}`).join(', ')}`],
     ['sudden', t.surprise && 'внезапно'],
     ['back', t.bounced && `возвращалась${t.bounced > 1 ? ` ×${t.bounced}` : ''}`],
@@ -147,6 +147,8 @@ function drawSprint() {
     list.innerHTML = mine.filter(t => t.col === list.dataset.list).map(card).join('');
   for (const b of document.querySelectorAll('[data-count]'))
     b.textContent = mine.filter(t => t.col === b.dataset.count).length || '';
+
+  $('#kanban .cols').classList.toggle('no-demo', !mine.some(t => t.col === 'demo'));
 
   if (planning) {
     const last = S.past[0];
@@ -265,14 +267,15 @@ async function drawTask() {
   box.querySelector('[data-field="milestone_id"]').innerHTML =
     options({ '': 'нет', ...Object.fromEntries(S.milestones.map(m => [m.id, m.name])) }, t.milestone_id);
   const plan = S.sprint.state === 'plan';
-  const where = Object.fromEntries(Object.entries(COLS).filter(([c]) => c === t.col || !(plan && ['doing', 'review'].includes(c))));
+  const where = Object.fromEntries(Object.entries(COLS).filter(([c]) => c === t.col || !(plan && ['doing', 'review', 'demo'].includes(c))));
   box.querySelector('[data-col]').innerHTML = options(where, t.col);
   for (const f of box.querySelectorAll('[data-field]')) fill(f, t[f.dataset.field] || '');
   box.querySelector('[data-field="hours"]').placeholder =
     t.est.from === 'similar' ? `похожие ${num(t.est.low)}-${num(t.est.high)}` : 'не знаю';
   if (!part('question').contains(document.activeElement))
-    part('question').innerHTML = t.question ? `<form class="question" data-answer><b>Вопрос автору</b><span>${esc(t.question)}</span>
-      <div class="line"><input placeholder="Ответ" aria-label="Ответ"><button class="main">Ответить</button></div></form>` : '';
+    part('question').innerHTML = t.question ? `<form class="question" data-answer><b>${t.col === 'demo' ? 'Посмотри и скажи' : 'Вопрос автору'}</b><span>${esc(t.question)}</span>
+      <div class="line"><input placeholder="Ответ" aria-label="Ответ"><button class="main">Ответить</button>${
+        t.col === 'demo' ? '<button value="accept">Принимаю</button>' : ''}</div></form>` : '';
   const chip = (id, cut) => {
     const x = task(id);
     return `<span class="chip"><button data-open="${id}" class="${['done', 'dropped'].includes(x.col) ? 'off' : ''}">#${id} ${esc(x.title)}</button><button data-cut="${cut}" aria-label="Убрать связь с #${id}">×</button></span>`;
@@ -416,7 +419,10 @@ document.addEventListener('submit', async e => {
   if (form.id === 'quick') {
     if (text && await send('add', { title: text, fields: { kind: 'idea' } })) input.value = '';
   } else if ('answer' in form.dataset) {
-    if (text) { input.blur(); await send('answer', { id: opened, text }); }
+    const id = opened;
+    input.blur();
+    if (text) await send('answer', { id, text });
+    if (e.submitter?.value === 'accept') await moveTask(id, 'done');
   } else if ('note' in form.dataset) {
     if (text && await send('note', { id: opened, text })) input.value = '';
   } else if (form.dataset.tie) {

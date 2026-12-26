@@ -105,6 +105,41 @@ test('мини доводит до проверки, но не принимае�
   refuse(() => s.sprintFinish());
 });
 
+test('на демо зовёт капитан, решает автор', () => {
+  const [a, b] = started('a', 'b');
+  s.who = 'мини-1';
+  refuse(() => s.demo(a, 'глянь'));
+  s.who = 'Вики';
+  refuse(() => s.demo(a, ' '));
+  assert.equal(get(a).col, 'todo'); // не сказал, на что смотреть: карточка никуда не ушла
+  s.demo(a, 'не бегут ли они');
+  assert.deepEqual([get(a).col, get(a).question], ['demo', 'не бегут ли они']);
+  s.who = 'автор';
+  s.answer(a, 'бегут');
+  s.move(a, 'done');
+  s.ask(b, 'красный или синий?');
+  s.move(b, 'demo');
+  s.move(b, 'doing');
+  assert.equal(get(b).question, '');
+});
+
+test('старая доска узнаёт про «Демо» и ничего не теряет', () => {
+  const [a, b] = started('a', 'b');
+  s.block(a, b);
+  const old = s.one(`SELECT sql FROM sqlite_master WHERE name = 'task'`)!.sql.replaceAll(`'demo', `, '').replaceAll(`, 'demo'`, '');
+  s.db.exec(`PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON; ALTER TABLE task RENAME TO fresh; ${old}; INSERT INTO task SELECT * FROM fresh; DROP TABLE fresh;`);
+  assert.throws(() => s.run(`UPDATE task SET col = 'demo' WHERE id = ?`, a));
+  const [state, log] = [JSON.stringify(s.state()), JSON.stringify(s.history())];
+  s.close();
+  s = new Store(s.path, 'Вики', () => 1.5);
+  assert.equal(JSON.stringify(s.state()), state);
+  assert.equal(JSON.stringify(s.history()), log);
+  s.demo(a, 'глянь');
+  assert.equal(s.add('c'), 3);
+  assert.throws(() => s.run('INSERT INTO dep VALUES(1, 99)')); // связи снова под присмотром
+  assert.ok(readdirSync(join(dir, '.agents', '.personal', 'board-backup')).includes('before-demo.db'));
+});
+
 test('из шести процессов задачу берёт один', async () => {
   const [a] = started('a');
   const list = join(dir, 'projects.json');

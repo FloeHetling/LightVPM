@@ -4,12 +4,39 @@ import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 export const COLUMNS: Record<string, string> = {
-  backlog: 'Бэклог', todo: 'Взяли', doing: 'Делаем', review: 'Проверяем', done: 'Готово', dropped: 'Не делаем',
+  backlog: 'Бэклог', todo: 'Взяли', doing: 'Делаем', review: 'Проверяем', demo: 'Демо', done: 'Готово', dropped: 'Не делаем',
 };
 export const KINDS: Record<string, string> = { idea: 'идея', task: 'дело', bug: 'проблема' };
 export const MARKS: Record<string, string> = { milestone: 'веха', release: 'релиз' };
-const WORK = ['todo', 'doing', 'review'];
+const WORK = ['todo', 'doing', 'review', 'demo'];
 const KEEP_BACKUPS = 10;
+
+// hours: прикидка руками, пусто значит «по похожим». spent: сколько примерно ушло. Всё в часах.
+const TASK = `(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL CHECK(title <> ''),
+  body TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL DEFAULT 'task' CHECK(kind IN ('idea', 'task', 'bug')),
+  col TEXT NOT NULL DEFAULT 'backlog'
+    CHECK(col IN ('backlog', 'todo', 'doing', 'review', 'demo', 'done', 'dropped')),
+  sprint_id INTEGER REFERENCES sprint(id),
+  milestone_id INTEGER REFERENCES milestone(id) ON DELETE SET NULL,
+  author TEXT NOT NULL DEFAULT '',
+  assignee TEXT NOT NULL DEFAULT '',
+  tags TEXT NOT NULL DEFAULT '',
+  hours REAL CHECK(hours > 0),
+  spent REAL NOT NULL DEFAULT 0 CHECK(spent >= 0),
+  rank REAL NOT NULL DEFAULT 0,
+  question TEXT NOT NULL DEFAULT '',
+  surprise INTEGER NOT NULL DEFAULT 0,
+  bounced INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  doing_since TEXT,
+  done_at TEXT,
+  CHECK(col NOT IN ('backlog', 'dropped') OR sprint_id IS NULL),
+  CHECK(col NOT IN ('todo', 'doing', 'review', 'demo') OR sprint_id IS NOT NULL)
+)`;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS sprint(
@@ -33,32 +60,7 @@ CREATE TABLE IF NOT EXISTS milestone(
   done_at TEXT
 );
 
--- hours: прикидка руками, пусто значит «по похожим». spent: сколько примерно ушло. Всё в часах.
-CREATE TABLE IF NOT EXISTS task(
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  title TEXT NOT NULL CHECK(title <> ''),
-  body TEXT NOT NULL DEFAULT '',
-  kind TEXT NOT NULL DEFAULT 'task' CHECK(kind IN ('idea', 'task', 'bug')),
-  col TEXT NOT NULL DEFAULT 'backlog'
-    CHECK(col IN ('backlog', 'todo', 'doing', 'review', 'done', 'dropped')),
-  sprint_id INTEGER REFERENCES sprint(id),
-  milestone_id INTEGER REFERENCES milestone(id) ON DELETE SET NULL,
-  author TEXT NOT NULL DEFAULT '',
-  assignee TEXT NOT NULL DEFAULT '',
-  tags TEXT NOT NULL DEFAULT '',
-  hours REAL CHECK(hours > 0),
-  spent REAL NOT NULL DEFAULT 0 CHECK(spent >= 0),
-  rank REAL NOT NULL DEFAULT 0,
-  question TEXT NOT NULL DEFAULT '',
-  surprise INTEGER NOT NULL DEFAULT 0,
-  bounced INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  doing_since TEXT,
-  done_at TEXT,
-  CHECK(col NOT IN ('backlog', 'dropped') OR sprint_id IS NULL),
-  CHECK(col NOT IN ('todo', 'doing', 'review') OR sprint_id IS NOT NULL)
-);
+CREATE TABLE IF NOT EXISTS task${TASK};
 
 CREATE TABLE IF NOT EXISTS dep(
   blocker INTEGER NOT NULL REFERENCES task(id) ON DELETE CASCADE,
@@ -138,7 +140,29 @@ export class Store {
     mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path, { timeout: 10_000 });
     if (!this.one(`SELECT 1 FROM sqlite_master WHERE name = 'log_by_task'`)) this.db.exec(SCHEMA);
+    this.addDemo();
     if (!this.sprint()) this.write(() => { if (!this.sprint()) this.newSprint(); });
+  }
+
+  /** Старые доски колонки «Демо» не знают, а проверку в таблице SQLite меняет только пересборкой. Копия рядом, before-demo.db. */
+  private addDemo() {
+    const old = () => !this.one(`SELECT sql FROM sqlite_master WHERE name = 'task'`)!.sql.includes(`'demo'`);
+    if (!old()) return;
+    // Иначе вместе со старой таблицей пропадут связи и история
+    this.db.exec('PRAGMA foreign_keys = OFF');
+    try {
+      const folder = join(dirname(this.path), 'board-backup');
+      mkdirSync(folder, { recursive: true });
+      if (!existsSync(join(folder, 'before-demo.db'))) this.run('VACUUM INTO ?', join(folder, 'before-demo.db'));
+      this.write(() => {
+        if (!old()) return; // успел соседний процесс
+        this.db.exec(`CREATE TABLE task_new${TASK}; INSERT INTO task_new SELECT * FROM task; DROP TABLE task;
+          ALTER TABLE task_new RENAME TO task;`);
+        if (this.one('PRAGMA foreign_key_check')) throw new Error('Колонка «Демо» не добавилась: порвались связи');
+      });
+    } finally {
+      this.db.exec('PRAGMA foreign_keys = ON');
+    }
   }
 
   close() { this.db.close(); }
@@ -282,11 +306,12 @@ export class Store {
   move(id: number, col: string, spot: Spot = {}): number[] {
     if (!COLUMNS[col]) throw new Refusal(`Колонки бывают ${Object.keys(COLUMNS).join(', ')}`);
     if (col === 'done') this.crewOnly('Принимать в «Готово»');
+    if (col === 'demo') this.crewOnly('Звать автора на демо');
     return this.write(() => {
       const t = this.task(id);
       const live = this.sprint();
       const planning = live.state === 'plan';
-      if (planning && (col === 'doing' || col === 'review'))
+      if (planning && WORK.includes(col) && col !== 'todo')
         throw new Refusal('Спринт ещё не начат, задачу можно только взять в него');
       const f: Row = { col };
       if (col === 'backlog' || col === 'dropped') {
@@ -306,10 +331,11 @@ export class Store {
       if (t.col === 'doing' && col !== 'doing' && t.doing_since) f.spent = round(t.spent + this.worked(t.doing_since));
       f.doing_since = col === 'doing' ? t.doing_since ?? now() : null;
       f.done_at = col === 'done' ? t.done_at ?? now() : null;
+      if (t.col === 'demo' && col !== 'demo') f.question = ''; // показ закончен, больше не зовём
       this.set('task', t.id, f);
       this.place(t.id, spot, col === 'backlog');
       if (t.col !== col) this.log(`${COLUMNS[t.col]} → ${COLUMNS[col]}`, t.id);
-      return ['doing', 'review', 'done'].includes(col) ? this.waits(t.id).map(b => b.id) : [];
+      return ['doing', 'review', 'demo', 'done'].includes(col) ? this.waits(t.id).map(b => b.id) : [];
     });
   }
 
@@ -337,6 +363,11 @@ export class Store {
   /** Вопрос автору: висит на карточке, пока не ответят. */
   ask(id: number, text: string) {
     this.write(() => { this.note(id, text, 'question'); this.set('task', Number(id), { question: text.trim() }); });
+  }
+
+  /** Позвать автора посмотреть. text: куда глядеть и в чём сомнение. */
+  demo(id: number, text: string): number[] {
+    return this.write(() => { const waits = this.move(id, 'demo'); this.ask(id, text); return waits; });
   }
 
   answer(id: number, text: string) {

@@ -80,7 +80,11 @@ label > * { color: var(--ink); }
 .bar i { display: block; height: 100%; background: var(--glow); border-radius: 3px; transition: width .3s; }
 #live-sum, #finish { white-space: nowrap; }
 #finish { font-size: 12px; padding: 4px 8px; }
-.cols { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(170px, 1fr)); gap: 10px; min-height: 0; overflow-x: auto; }
+.cols { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(170px, 1fr)); gap: 10px; min-height: 0; overflow-x: auto; }
+/* Показывать нечего: «Демо» узкой полоской, но бросить на неё карточку можно */
+.cols.no-demo { grid-template-columns: repeat(3, minmax(170px, 1fr)) 40px minmax(170px, 1fr); }
+.no-demo #demo > h2 { writing-mode: vertical-rl; padding: 0 10px; color: var(--soft); }
+.no-demo #demo > .list { padding: 0; }
 
 .card {
   position: relative; background: var(--card); border-radius: 7px; padding: 8px 10px 8px 14px; margin-bottom: 7px;

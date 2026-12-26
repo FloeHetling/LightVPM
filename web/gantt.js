@@ -4,7 +4,7 @@ import { drag, swallowClick } from './drag.js';
 const ROW = 32;
 const HEAD = 30;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const live = t => t.col === 'doing' || t.col === 'review';
+const live = t => ['doing', 'review', 'demo'].includes(t.col);
 
 function link(x1, y1, x2, y2) {
   if (x2 - x1 >= 24) return `M${x1} ${y1}H${x1 + 12}V${y2}H${x2 - 3}`;

@@ -17,6 +17,7 @@ const HELP = `LightVPM: доска задач для автора, капита�
 
   take 12                       взять в работу (откажет, если занята или ждёт другую)
   review 12 [--note "..."]      сделано, проверьте
+  demo 12 "на что смотреть"     показать автору: повиснет у него в «Ждут тебя»
   done 12 [--note "..."]        принято (только автор и капитан)
   note 12 "..."                 заметка в историю
   ask 12 "..."                  вопрос автору, повиснет на карточке
@@ -98,7 +99,7 @@ function run(s: Store) {
       const mine = tasks.filter((t: any) => t.sprint_id === sprint.id);
       return print({ sprint, tasks: mine }, () =>
         `${sprint.name}${sprint.state === 'plan' ? ' (собираем)' : ''}${sprint.goal ? `: ${sprint.goal}` : ''}\n`
-        + (columns(mine, ['todo', 'doing', 'review', 'done']) || 'Пусто'));
+        + (columns(mine, ['todo', 'doing', 'review', 'demo', 'done']) || 'Пусто'));
     }
     case 'next': {
       const { sprint, tasks } = s.state();
@@ -141,9 +142,10 @@ function run(s: Store) {
     }
     case 'edit': s.edit(id(a), fields()); return say(id(a));
     case 'take': s.take(id(a), o.force); return say(id(a));
-    case 'move': case 'review': case 'done': {
+    case 'move': case 'review': case 'demo': case 'done': {
       const n = id(a);
       const waits = s.write(() => {
+        if (cmd === 'demo') return s.demo(n, b ?? o.note ?? '');
         if (o.note) s.note(n, o.note);
         if (cmd === 'review' && !s.task(n).assignee) s.edit(n, { assignee: s.who });
         return s.move(n, cmd === 'move' ? b ?? '' : cmd);

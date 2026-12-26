@@ -1,29 +1,25 @@
-// Доска: берёт состояние целиком, рисует открытую вкладку, любую правку шлёт командой и рисует ответ.
+// The board: takes the whole state, draws the open tab, sends every change as a command and draws the answer.
 import { drag, dragCards } from './drag.js';
 import { drawGantt, wireGantt } from './gantt.js';
+import T from '/lang.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const num = n => String(Math.round(n * 10) / 10).replace('.', ',');
-const COLS = { backlog: 'Бэклог', todo: 'Взяли', doing: 'Делаем', review: 'Проверяем', demo: 'Демо', done: 'Готово', dropped: 'Не делаем' };
-const KINDS = { idea: 'идея', task: 'дело', bug: 'проблема' };
-const MARKS = { milestone: 'веха', release: 'релиз' };
+const { web: W, columns: COLS, kinds: KINDS, marks: MARKS } = T;
 const TABS = ['sprint', 'gantt', 'marks'];
 
-let S = null; // состояние проекта с сервера
+let S = null; // the state of the project from the server
 let project = '';
 let tab = 'sprint';
-let opened = null; // номер задачи в открытом окне
+let opened = null; // number of the task in the open dialog
 let zoom = Number(localStorage.zoom) || 34;
 
 const task = id => S.tasks.find(t => t.id === id);
-const count = (n, one, few, many) =>
-  `${n} ${n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 > 20) ? few : many}`;
-const tasksWord = n => count(n, 'задача', 'задачи', 'задач');
-const day = iso => new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
-const moment = iso => new Date(iso).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const ids = list => list.map(i => `#${i}`).join(', ');
+const day = iso => new Date(iso).toLocaleDateString(T.locale, { day: 'numeric', month: 'long' });
+const moment = iso => new Date(iso).toLocaleString(T.locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-// Связь с сервером
+// Talking to the server
 
 function online(yes) { $('#offline').hidden = yes; }
 
@@ -34,7 +30,7 @@ async function get(path) {
   return data;
 }
 
-/** Отправить команду. Вернёт null, если сервер отказал (почему, увидит автор). */
+/** Send a command. Returns null if the server refused (the reason is shown on the screen). */
 async function send(cmd, args = {}) {
   try {
     const r = await fetch(`/api/do?p=${encodeURIComponent(project)}`, {
@@ -62,7 +58,7 @@ async function load(fresh = false) {
   S = await get('/api/state');
   render();
   if (!old) return;
-  // Подсветить то, что поменял кто-то другой.
+  // Highlight what somebody else has changed.
   for (const t of S.tasks)
     if (old.get(t.id) !== t.updated_at)
       document.querySelectorAll(`.view:not([hidden]) .card[data-id="${t.id}"]`).forEach(c => c.classList.add('fresh'));
@@ -96,21 +92,21 @@ function toast(text, label, act) {
   toastTimer = setTimeout(() => { el.hidden = true; }, 6000);
 }
 
-// Карточка
+// Card
 
 function guess(t) {
-  if (t.col === 'done') return t.spent ? `ушло ${num(t.spent)} ч` : '';
+  if (t.col === 'done') return t.spent ? T.spent(t.spent) : '';
   if (t.est.from === 'none') return '';
-  return t.est.from === 'hand' ? `${num(t.est.hours)} ч` : `похожие ${num(t.est.low)}-${num(t.est.high)} ч`;
+  return t.est.from === 'hand' ? T.hours(t.est.hours) : T.similar(t.est.low, t.est.high);
 }
 
 function card(t) {
   const marks = [
     ['', `#${t.id}`], ['', guess(t)], ['', t.tags],
-    ['asks', t.question && (t.col === 'demo' ? 'посмотри' : 'ждёт автора')],
-    ['wait', t.waits.length && t.col !== 'done' && `ждёт ${t.waits.map(i => `#${i}`).join(', ')}`],
-    ['sudden', t.surprise && 'внезапно'],
-    ['back', t.bounced && `возвращалась${t.bounced > 1 ? ` ×${t.bounced}` : ''}`],
+    ['asks', t.question && (t.col === 'demo' ? W.look : W.waitsOwner)],
+    ['wait', t.waits.length && t.col !== 'done' && T.waitsFor(ids(t.waits))],
+    ['sudden', t.surprise && T.surprise],
+    ['back', t.bounced && W.returned(t.bounced)],
     ['who', t.assignee],
   ].filter(m => m[1]).map(([c, text]) => `<span class="${c}">${esc(text)}</span>`).join('');
   return `<article class="card ${t.kind} ${t.col === 'done' ? 'closed' : ''}" data-id="${t.id}" tabindex="0">${esc(t.title)}<div class="meta">${marks}</div></article>`;
@@ -120,13 +116,13 @@ function total(tasks) {
   const known = tasks.filter(t => t.est.from !== 'none');
   const blank = tasks.length - known.length;
   return [
-    tasksWord(tasks.length),
-    known.length && `примерно ${num(known.reduce((s, t) => s + t.est.hours, 0))} ч`,
-    blank && `без оценки ${blank}`,
+    W.tasks(tasks.length),
+    known.length && W.about(known.reduce((s, t) => s + t.est.hours, 0)),
+    blank && W.noEstimate(blank),
   ].filter(Boolean).join(', ');
 }
 
-// Вкладки
+// Tabs
 
 function fill(input, value) { if (document.activeElement !== input) input.value = value; }
 
@@ -135,8 +131,8 @@ function drawSprint() {
   const kind = $('#kind').value;
   const backlog = S.tasks.filter(t => t.col === 'backlog');
   const seen = backlog.filter(t => (!kind || t.kind === kind) && `#${t.id} ${t.title} ${t.tags} ${t.body}`.toLowerCase().includes(words));
-  $('#backlog-count').textContent = seen.length === backlog.length ? backlog.length : `${seen.length} из ${backlog.length}`;
-  $('#backlog-list').dataset.empty = backlog.length ? 'Ничего не нашлось' : 'Идей пока нет';
+  $('#backlog-count').textContent = seen.length === backlog.length ? backlog.length : W.seen(seen.length, backlog.length);
+  $('#backlog-list').dataset.empty = backlog.length ? W.nothingFound : W.noIdeas;
   $('#backlog-list').innerHTML = seen.map(card).join('');
 
   const planning = S.sprint.state === 'plan';
@@ -152,23 +148,20 @@ function drawSprint() {
 
   if (planning) {
     const last = S.past[0];
-    $('#last').innerHTML = last ? `<b>${esc(last.name)}</b> закончен ${day(last.finished_at)}: ${results(last.report)}.` : '';
+    $('#last').innerHTML = last ? W.finishedOn(`<b>${esc(last.name)}</b>`, day(last.finished_at), W.results(last.report)) : '';
     fill($('#sprint-name'), S.sprint.name);
     fill($('#sprint-goal'), S.sprint.goal);
-    $('#plan-sum').textContent = mine.length ? total(mine) : 'Пока ни одной задачи.';
+    $('#plan-sum').textContent = mine.length ? total(mine) : W.noTasks;
     $('#start').disabled = !mine.length;
   } else {
     const done = mine.filter(t => t.col === 'done').length;
     $('#live-name').textContent = S.sprint.name;
     $('#live-goal').textContent = S.sprint.goal;
     $('#live-bar i').style.width = `${mine.length ? (done / mine.length) * 100 : 0}%`;
-    $('#live-sum').textContent = `готово ${done} из ${mine.length}`;
+    $('#live-sum').textContent = W.doneOf(done, mine.length);
   }
 }
 
-const results = r => [
-  `готово ${r.done}`, r.left && `не успели ${r.left}`, r.surprise && `внезапных ${r.surprise}`, r.spent && `ушло примерно ${num(r.spent)} ч`,
-].filter(Boolean).join(', ');
 
 function drawMarks() {
   const box = $('#m-cols');
@@ -180,26 +173,26 @@ function drawMarks() {
     mine.sort((a, b) => (a.col === 'done') - (b.col === 'done'));
     return `<div class="list" data-empty="${empty}">${mine.map(card).join('')}</div>`;
   };
-  box.innerHTML = `<section class="col" data-drop="ms:"><h2>Без вехи</h2>${list(null, 'Всё разложено')}</section>`
+  box.innerHTML = `<section class="col" data-drop="ms:"><h2>${W.noMilestone}</h2>${list(null, W.allSorted)}</section>`
     + S.milestones.map(m => `<section class="col ${m.done_at ? 'reached' : ''}" data-drop="ms:${m.id}">
-      <div class="m-head"><small>${MARKS[m.kind]}${m.done_at ? `, ${m.kind === 'release' ? 'выпущен' : 'достигнута'} ${day(m.done_at)}` : ''}</small>
+      <div class="m-head"><small>${MARKS[m.kind]}${m.done_at ? `, ${W.reachedOn(m.kind, day(m.done_at))}` : ''}</small>
         <h2>${esc(m.name)}</h2>${m.goal ? `<p>${esc(m.goal)}</p>` : ''}
         <div class="bar"><i style="width:${m.total ? (m.done / m.total) * 100 : 0}%"></i></div>
         <small>${[
-          `готово ${m.done} из ${m.total}`, m.hours && `осталось примерно ${num(m.hours)} ч`, m.unknown && `без оценки ${m.unknown}`,
-          m.longest && `самая длинная цепочка ${m.unknown ? 'от ' : ''}${num(m.longest)} ч`,
+          W.doneOf(m.done, m.total), m.hours && W.left(m.hours), m.unknown && W.noEstimate(m.unknown),
+          m.longest && W.longest(m.longest, m.unknown),
         ].filter(Boolean).join(', ')}</small>
-        <div class="m-tools"><button class="quiet" data-ms-shift="${m.id},-1" aria-label="Раньше">←</button><button class="quiet" data-ms-shift="${m.id},1" aria-label="Позже">→</button>
-          <button class="quiet" data-ms-edit="${m.id}">Изменить</button>
-          <button class="quiet" data-ms-done="${m.id}">${m.done_at ? 'Вернуть в работу' : m.kind === 'release' ? 'Выпустить' : 'Достигнута'}</button></div>
-      </div>${list(m.id, 'Перетащи сюда задачи')}</section>`).join('');
+        <div class="m-tools"><button class="quiet" data-ms-shift="${m.id},-1" aria-label="${W.earlier}">←</button><button class="quiet" data-ms-shift="${m.id},1" aria-label="${W.later}">→</button>
+          <button class="quiet" data-ms-edit="${m.id}">${W.edit}</button>
+          <button class="quiet" data-ms-done="${m.id}">${m.done_at ? W.reopen : W.reach(m.kind)}</button></div>
+      </div>${list(m.id, W.dropHere)}</section>`).join('');
   if (draft) box.append(draft);
   else {
-    box.insertAdjacentHTML('beforeend', `<form class="m-new"><h2>Новая веха или релиз</h2>
-      <label>Название<input name="name" required autocomplete="off"></label>
-      <label>Что будет, когда дойдём<input name="goal" autocomplete="off"></label>
-      <select name="kind" aria-label="Вид"><option value="milestone">веха</option><option value="release">релиз</option></select>
-      <button class="main">Добавить</button></form>`);
+    box.insertAdjacentHTML('beforeend', `<form class="m-new"><h2>${W.newMark}</h2>
+      <label>${W.name}<input name="name" required autocomplete="off"></label>
+      <label>${W.markGoal}<input name="goal" autocomplete="off"></label>
+      <select name="kind" aria-label="${W.kind}">${options(MARKS)}</select>
+      <button class="main">${W.add}</button></form>`);
   }
   box.scrollLeft = side;
   for (const c of box.querySelectorAll('[data-drop]')) c.querySelector('.list').scrollTop = rolled.get(c.dataset.drop) ?? 0;
@@ -213,7 +206,7 @@ function render() {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   const asks = S.tasks.filter(t => t.question).length;
   $('#inbox').hidden = !asks;
-  $('#inbox').textContent = `Ждут тебя: ${asks}`;
+  $('#inbox').textContent = W.inbox(asks);
   if (tab === 'sprint') drawSprint();
   if (tab === 'marks') drawMarks();
   if (tab === 'gantt') {
@@ -224,7 +217,7 @@ function render() {
   if (opened && $('#task').open) drawTask();
 }
 
-// Окно задачи. Каждое поле сохраняется само, когда из него вышли.
+// Task dialog. Every field saves itself when you leave it.
 
 const options = (all, now) => Object.entries(all)
   .map(([v, label]) => `<option value="${v}" ${v === String(now ?? '') ? 'selected' : ''}>${esc(label)}</option>`).join('');
@@ -233,28 +226,28 @@ function openTask(id) {
   opened = id;
   $('#box').close();
   $('#task').innerHTML = `
-    <div class="d-top"><span>#${id}</span><textarea data-field="title" rows="1" aria-label="Название"></textarea><button class="quiet" data-close>Закрыть</button></div>
+    <div class="d-top"><span>#${id}</span><textarea data-field="title" rows="1" aria-label="${W.title}"></textarea><button class="quiet" data-close>${W.close}</button></div>
     <div class="d-grid"><div class="d-main">
       <div data-part="question"></div>
-      <label>Описание<textarea data-field="body" rows="6"></textarea></label>
-      <div><b>Ждёт</b><div class="chips" data-part="waits"></div>
-        <form class="line" data-tie="waits"><input list="all-tasks" placeholder="Номер или название" aria-label="Какую задачу ждёт"><button>Добавить</button></form></div>
-      <div><b>Держит</b><div class="chips" data-part="holds"></div>
-        <form class="line" data-tie="holds"><input list="all-tasks" placeholder="Номер или название" aria-label="Какую задачу держит"><button>Добавить</button></form></div>
-      <form class="line" data-note><input placeholder="Заметка в историю" aria-label="Заметка"><button>Записать</button></form>
+      <label>${W.body}<textarea data-field="body" rows="6"></textarea></label>
+      <div><b>${W.waits}</b><div class="chips" data-part="waits"></div>
+        <form class="line" data-tie="waits"><input list="all-tasks" placeholder="${W.pickTask}" aria-label="${W.whichWaits}"><button>${W.add}</button></form></div>
+      <div><b>${W.holds}</b><div class="chips" data-part="holds"></div>
+        <form class="line" data-tie="holds"><input list="all-tasks" placeholder="${W.pickTask}" aria-label="${W.whichHolds}"><button>${W.add}</button></form></div>
+      <form class="line" data-note><input placeholder="${W.noteHint}" aria-label="${W.note}"><button>${W.write}</button></form>
       <ul class="past" data-part="past"></ul>
     </div><div class="d-side">
-      <label>Где<select data-col></select></label>
-      <label>Вид<select data-field="kind">${options(KINDS)}</select></label>
-      <label>Кто делает<input data-field="assignee" list="people" autocomplete="off"></label>
-      <label>Метки, через запятую<input data-field="tags" autocomplete="off"></label>
-      <label>Прикидка, часов<input data-field="hours" inputmode="decimal" autocomplete="off"></label>
-      <label>Ушло, часов<input data-field="spent" inputmode="decimal" autocomplete="off"></label>
-      <label>Веха<select data-field="milestone_id"></select></label>
-      <label>Чья идея<input data-field="author" list="people" autocomplete="off"></label>
+      <label>${W.where}<select data-col></select></label>
+      <label>${W.kind}<select data-field="kind">${options(KINDS)}</select></label>
+      <label>${W.assignee}<input data-field="assignee" list="people" autocomplete="off"></label>
+      <label>${W.tags}<input data-field="tags" autocomplete="off"></label>
+      <label>${W.estimate}<input data-field="hours" inputmode="decimal" autocomplete="off"></label>
+      <label>${W.spent}<input data-field="spent" inputmode="decimal" autocomplete="off"></label>
+      <label>${W.milestone}<select data-field="milestone_id"></select></label>
+      <label>${W.author}<input data-field="author" list="people" autocomplete="off"></label>
     </div></div>
     <datalist id="all-tasks"></datalist><datalist id="people"></datalist>
-    <div class="d-foot"><button class="quiet" data-drop-task>Не делаем</button></div>`;
+    <div class="d-foot"><button class="quiet" data-drop-task>${W.drop}</button></div>`;
   drawTask();
   if (!$('#task').open) $('#task').showModal();
 }
@@ -265,20 +258,20 @@ async function drawTask() {
   if (!t) return box.close();
   const part = name => box.querySelector(`[data-part="${name}"]`);
   box.querySelector('[data-field="milestone_id"]').innerHTML =
-    options({ '': 'нет', ...Object.fromEntries(S.milestones.map(m => [m.id, m.name])) }, t.milestone_id);
+    options({ '': W.none, ...Object.fromEntries(S.milestones.map(m => [m.id, m.name])) }, t.milestone_id);
   const plan = S.sprint.state === 'plan';
   const where = Object.fromEntries(Object.entries(COLS).filter(([c]) => c === t.col || !(plan && ['doing', 'review', 'demo'].includes(c))));
   box.querySelector('[data-col]').innerHTML = options(where, t.col);
   for (const f of box.querySelectorAll('[data-field]')) fill(f, t[f.dataset.field] || '');
   box.querySelector('[data-field="hours"]').placeholder =
-    t.est.from === 'similar' ? `похожие ${num(t.est.low)}-${num(t.est.high)}` : 'не знаю';
+    t.est.from === 'similar' ? T.similar(t.est.low, t.est.high) : W.unknown;
   if (!part('question').contains(document.activeElement))
-    part('question').innerHTML = t.question ? `<form class="question" data-answer><b>${t.col === 'demo' ? 'Посмотри и скажи' : 'Вопрос автору'}</b><span>${esc(t.question)}</span>
-      <div class="line"><input placeholder="Ответ" aria-label="Ответ"><button class="main">Ответить</button>${
-        t.col === 'demo' ? '<button value="accept">Принимаю</button>' : ''}</div></form>` : '';
+    part('question').innerHTML = t.question ? `<form class="question" data-answer><b>${t.col === 'demo' ? W.lookAndSay : W.question}</b><span>${esc(t.question)}</span>
+      <div class="line"><input placeholder="${W.answer}" aria-label="${W.answer}"><button class="main">${W.sendAnswer}</button>${
+        t.col === 'demo' ? `<button value="accept">${W.accept}</button>` : ''}</div></form>` : '';
   const chip = (id, cut) => {
     const x = task(id);
-    return `<span class="chip"><button data-open="${id}" class="${['done', 'dropped'].includes(x.col) ? 'off' : ''}">#${id} ${esc(x.title)}</button><button data-cut="${cut}" aria-label="Убрать связь с #${id}">×</button></span>`;
+    return `<span class="chip"><button data-open="${id}" class="${['done', 'dropped'].includes(x.col) ? 'off' : ''}">#${id} ${esc(x.title)}</button><button data-cut="${cut}" aria-label="${W.cutWith(id)}">×</button></span>`;
   };
   part('waits').innerHTML = S.deps.filter(d => d.blocked === t.id).map(d => chip(d.blocker, `${d.blocker},${t.id}`)).join('');
   part('holds').innerHTML = S.deps.filter(d => d.blocker === t.id).map(d => chip(d.blocked, `${t.id},${d.blocked}`)).join('');
@@ -292,13 +285,13 @@ async function drawTask() {
     `<li class="${h.kind === 'question' ? 'question-line' : h.kind}">${moment(h.at)} ${esc(h.who)}: ${esc(h.text)}</li>`).join('');
 }
 
-/** «#12 Название», «12» или кусок названия. */
+/** "#12 Title", "12" or a piece of the title. */
 function findTask(text) {
   const n = Number(text.match(/^#?(\d+)/)?.[1]);
   if (task(n)) return n;
   const hits = S.tasks.filter(t => t.col !== 'dropped' && t.title.toLowerCase().includes(text.trim().toLowerCase()));
   if (text.trim() && hits.length === 1) return hits[0].id;
-  toast(hits.length > 1 ? 'Подходит несколько, выбери из списка' : 'Такой задачи нет');
+  toast(hits.length > 1 ? W.manyMatch : W.noSuchTask);
   return null;
 }
 
@@ -306,67 +299,67 @@ async function dropTask(id) {
   const from = task(id).col;
   $('#task').close();
   if (await send('move', { id, col: 'dropped' }))
-    toast(`#${id} отложена в «Не делаем»`, 'Вернуть', () => send('move', { id, col: from === 'done' ? 'done' : 'backlog' }));
+    toast(W.dropped(id), W.undo, () => send('move', { id, col: from === 'done' ? 'done' : 'backlog' }));
 }
 
 async function moveTask(id, col, spot = {}) {
   const r = await send('move', { id, col, ...spot });
-  if (r?.result.length) toast(`#${id} ещё ждёт ${r.result.map(i => `#${i}`).join(', ')}`);
+  if (r?.result.length) toast(W.stillWaits(id, ids(r.result)));
 }
 
 async function cut(blocker, blocked) {
   if (await send('unblock', { blocker, blocked }))
-    toast(`#${blocked} больше не ждёт #${blocker}`, 'Вернуть связь', () => send('block', { blocker, blocked }));
+    toast(W.unlinked(blocked, blocker), W.relink, () => send('block', { blocker, blocked }));
 }
 
-// Малые окна
+// Small dialogs
 
 function openBox(html) {
   $('#box').innerHTML = html;
   if (!$('#box').open) $('#box').showModal();
 }
-const closing = '<div class="d-foot"><span class="grow"></span><button class="quiet" data-close>Закрыть</button></div>';
+const closing = `<div class="d-foot"><span class="grow"></span><button class="quiet" data-close>${W.close}</button></div>`;
 
 function openInbox() {
-  openBox(`<h1>Ждут тебя</h1><div class="stack" style="margin-top:14px">${S.tasks.filter(t => t.question).map(t =>
+  openBox(`<h1>${W.inboxTitle}</h1><div class="stack" style="margin-top:14px">${S.tasks.filter(t => t.question).map(t =>
     `<div class="item"><button data-open="${t.id}"><b>#${t.id} ${esc(t.title)}</b><br>${esc(t.question)}</button></div>`).join('')}</div>${closing}`);
 }
 
 function openArchive() {
   const row = t => `<div class="item"><button data-open="${t.id}">#${t.id} ${esc(t.title)}</button>${
-    t.col === 'dropped' ? `<button class="quiet" data-restore="${t.id}">Вернуть</button>` : ''}</div>`;
+    t.col === 'dropped' ? `<button class="quiet" data-restore="${t.id}">${W.restore}</button>` : ''}</div>`;
   const block = (title, about, tasks) => `<div><h2>${esc(title)}</h2><p style="color:var(--soft)">${esc(about)}</p></div>${tasks.map(row).join('')}`;
   const loose = S.tasks.filter(t => t.col === 'done' && !t.sprint_id);
   const dropped = S.tasks.filter(t => t.col === 'dropped');
   const parts = [
-    ...S.past.map(s => block(s.name, `${day(s.started_at)}, ${results(s.report)}. ${s.goal}`, S.tasks.filter(t => t.sprint_id === s.id))),
-    loose.length && block('Сделано между спринтами', '', loose),
-    dropped.length && block('Не делаем', '', dropped),
+    ...S.past.map(s => block(s.name, `${day(s.started_at)}, ${W.results(s.report)}. ${s.goal}`, S.tasks.filter(t => t.sprint_id === s.id))),
+    loose.length && block(W.loose, '', loose),
+    dropped.length && block(COLS.dropped, '', dropped),
   ].filter(Boolean);
-  openBox(`<h1>Архив</h1><div class="stack" style="margin-top:14px">${parts.join('') || '<p>Пока пусто.</p>'}</div>${closing}`);
+  openBox(`<h1>${W.archive}</h1><div class="stack" style="margin-top:14px">${parts.join('') || `<p>${W.archiveEmpty}</p>`}</div>${closing}`);
 }
 
 function openFinish() {
   const mine = S.tasks.filter(t => t.sprint_id === S.sprint.id);
   const left = mine.filter(t => t.col !== 'done');
-  openBox(`<h1>Закончить «${esc(S.sprint.name)}»?</h1>
-    <p style="margin-top:10px">Готово ${mine.length - left.length} из ${mine.length}.${left.length ? ` Что делать с остальными (${left.length})?` : ''}</p>
+  openBox(`<h1>${W.finishTitle(esc(S.sprint.name))}</h1>
+    <p style="margin-top:10px">${W.doneOf(mine.length - left.length, mine.length)}.${left.length ? ` ${W.finishRest(left.length)}` : ''}</p>
     <div class="d-foot">${left.length
-      ? '<button class="main" data-finish="backlog">Вернуть в бэклог</button><button data-finish="next">Взять в следующий</button>'
-      : '<button class="main" data-finish="backlog">Закончить</button>'}
-      <span class="grow"></span><button class="quiet" data-close>Ещё поработаем</button></div>`);
+      ? `<button class="main" data-finish="backlog">${W.toBacklog}</button><button data-finish="next">${W.toNext}</button>`
+      : `<button class="main" data-finish="backlog">${W.finish}</button>`}
+      <span class="grow"></span><button class="quiet" data-close>${W.keepGoing}</button></div>`);
 }
 
 function openMilestone(id) {
   const m = S.milestones.find(x => x.id === id);
-  openBox(`<form class="stack" data-ms-form="${id}"><label>Название<input name="name" required value="${esc(m.name)}"></label>
-    <label>Что будет, когда дойдём<textarea name="goal" rows="3">${esc(m.goal)}</textarea></label>
-    <label>Вид<select name="kind">${options(MARKS, m.kind)}</select></label>
-    <div class="d-foot"><button class="main">Сохранить</button><button type="button" data-close>Отмена</button><span class="grow"></span>
-      <button type="button" class="quiet" data-ms-delete="${id}">Убрать, задачи оставить</button></div></form>`);
+  openBox(`<form class="stack" data-ms-form="${id}"><label>${W.name}<input name="name" required value="${esc(m.name)}"></label>
+    <label>${W.markGoal}<textarea name="goal" rows="3">${esc(m.goal)}</textarea></label>
+    <label>${W.kind}<select name="kind">${options(MARKS, m.kind)}</select></label>
+    <div class="d-foot"><button class="main">${W.save}</button><button type="button" data-close>${W.cancel}</button><span class="grow"></span>
+      <button type="button" class="quiet" data-ms-delete="${id}">${W.deleteMark}</button></div></form>`);
 }
 
-// События
+// Events
 
 document.addEventListener('click', e => {
   const on = sel => e.target.closest(sel);
@@ -386,7 +379,7 @@ document.addEventListener('click', e => {
     const m = S.milestones.find(x => x.id === Number(el.dataset.msDone));
     const open = m.total - m.done;
     return void send('milestoneDone', { id: m.id, done: !m.done_at }).then(r => {
-      if (r && !m.done_at && open) toast(`Закрыто, хотя осталось: ${tasksWord(open)}`, 'Вернуть', () => send('milestoneDone', { id: m.id, done: false }));
+      if (r && !m.done_at && open) toast(W.closedWithRest(open), W.undo, () => send('milestoneDone', { id: m.id, done: false }));
     });
   }
   if ((el = on('[data-open]'))) return openTask(Number(el.dataset.open));
@@ -472,5 +465,5 @@ addEventListener('hashchange', () => route().catch(() => online(false)));
 const known = await get('/api/projects');
 $('#project').innerHTML = known.map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('');
 if (known.length) await route();
-else toast('Проектов пока нет. В папке проекта: node lvpm.ts init --key имя');
+else toast(W.noProjects);
 poll();

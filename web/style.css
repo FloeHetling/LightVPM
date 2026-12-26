@@ -1,4 +1,4 @@
-/* Школьная доска вечером и бумага днём, свет один: голубой. */
+/* A blackboard in the evening, paper in the daytime, one light for both: blue. */
 :root {
   color-scheme: light dark;
   --bg: light-dark(#e6ebe8, #17201d);
@@ -81,7 +81,7 @@ label > * { color: var(--ink); }
 #live-sum, #finish { white-space: nowrap; }
 #finish { font-size: 12px; padding: 4px 8px; }
 .cols { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(170px, 1fr)); gap: 10px; min-height: 0; overflow-x: auto; }
-/* Показывать нечего: «Демо» узкой полоской, но бросить на неё карточку можно */
+/* Nothing to show: Demo is a thin strip, but a card can still be dropped on it */
 .cols.no-demo { grid-template-columns: repeat(3, minmax(170px, 1fr)) 40px minmax(170px, 1fr); }
 .no-demo #demo > h2 { writing-mode: vertical-rl; padding: 0 10px; color: var(--soft); }
 .no-demo #demo > .list { padding: 0; }
@@ -107,7 +107,7 @@ label > * { color: var(--ink); }
 .slot { border: 2px dashed var(--glow); border-radius: 7px; margin-bottom: 7px; opacity: .7; }
 .dragging, .dragging * { cursor: grabbing !important; }
 
-/* Гант */
+/* Gantt */
 #gantt { display: flex; flex-direction: column; gap: 10px; }
 .tools { display: flex; align-items: center; gap: 16px; color: var(--soft); }
 .tools p { max-width: 78ch; }
@@ -147,7 +147,7 @@ label > * { color: var(--ink); }
 .job.aim { outline: 2px solid var(--glow); outline-offset: 2px; }
 .empty { padding: 60px 20px; text-align: center; color: var(--soft); }
 
-/* Вехи */
+/* Milestones */
 #m-cols { display: flex; gap: 12px; height: 100%; overflow-x: auto; }
 #m-cols > * { flex: 0 0 290px; }
 .m-head { padding: 0 12px 10px; display: flex; flex-direction: column; gap: 5px; }
@@ -159,7 +159,7 @@ label > * { color: var(--ink); }
 .col.reached { opacity: .65; }
 .m-new { padding: 12px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 
-/* Окна */
+/* Dialogs */
 dialog { border: 0; border-radius: 12px; padding: 20px; background: var(--bg); color: var(--ink); width: min(760px, 94vw); max-height: 90vh; box-shadow: 0 20px 60px #0008; }
 dialog::backdrop { background: #0a120f88; }
 #box { width: min(520px, 94vw); }
@@ -179,6 +179,7 @@ dialog::backdrop { background: #0a120f88; }
 .past li { padding: 3px 0; overflow-wrap: anywhere; }
 .past .note, .past .question-line, .past .answer { color: var(--ink); }
 .d-foot { display: flex; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+#box p::first-letter { text-transform: uppercase; }
 .stack { display: flex; flex-direction: column; gap: 10px; }
 .stack .item { display: flex; gap: 8px; align-items: center; }
 .stack .item > :first-child { flex: 1; text-align: left; }

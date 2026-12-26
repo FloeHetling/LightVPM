@@ -1,5 +1,8 @@
-// Гант: что после чего, в часах от «сейчас». Порядок считает сервер (chain в store.ts), здесь только картинка и мышь.
+// Gantt: what comes after what, in hours from now. The server works out the order (chain in store.ts), here is the picture and the mouse.
 import { drag, swallowClick } from './drag.js';
+import T from '/lang.js';
+
+const { web: W, hours: inHours } = T;
 
 const ROW = 32;
 const HEAD = 30;
@@ -17,14 +20,14 @@ export function drawGantt(el, S, { px, all }) {
   const shown = S.tasks.filter(t => t.from !== null
     && (all || t.sprint_id === S.sprint.id || t.milestone_id || linked.has(t.id)));
   if (!shown.length) {
-    el.innerHTML = '<p class="empty">Пока пусто. Возьми задачи в спринт, положи их в веху или включи «весь бэклог».</p>';
+    el.innerHTML = `<p class="empty">${esc(W.ganttEmpty)}</p>`;
     return;
   }
-  const groups = [...S.milestones.filter(m => !m.done_at), { id: null, name: 'Без вехи' }]
+  const groups = [...S.milestones.filter(m => !m.done_at), { id: null, name: W.noMilestone }]
     .map(m => ({ m, tasks: shown.filter(t => (groupOf(t, S) ?? null) === m.id).sort((a, b) => a.from - b.from || a.rank - b.rank) }))
     .filter(g => g.tasks.length);
 
-  const room = (el.clientWidth - 316) / px; // сетка до края окна, даже если задач мало
+  const room = (el.clientWidth - 316) / px; // the grid reaches the edge of the window even with few tasks
   const span = Math.max(room, Math.max(...shown.map(t => t.to)) + 4);
   const step = [1, 2, 4, 8, 24].find(s => s * px >= 52) ?? 24;
   const at = new Map();
@@ -33,8 +36,7 @@ export function drawGantt(el, S, { px, all }) {
   let bars = '';
   for (const { m, tasks } of groups) {
     const about = m.id === null ? '' : [
-      m.hours ? `осталось примерно ${num(m.hours)} ч` : '', m.unknown ? `без оценки ${m.unknown}` : '',
-      m.longest ? `самая длинная цепочка ${m.unknown ? 'от ' : ''}${num(m.longest)} ч` : '',
+      m.hours && W.left(m.hours), m.unknown && W.noEstimate(m.unknown), m.longest && W.longest(m.longest, m.unknown),
     ].filter(Boolean).join(', ');
     names += `<div class="group">${esc(m.name)}</div>`;
     bars += `<div class="group" style="top:${y}px">${about}</div>`;
@@ -42,8 +44,8 @@ export function drawGantt(el, S, { px, all }) {
     for (const t of tasks) {
       at.set(t.id, { x1: t.from * px, x2: t.to * px, y: y + ROW / 2 });
       names += `<div class="row" data-open="${t.id}" data-kin="${t.id}" title="${esc(t.title)}"><small>#${t.id}</small> ${esc(t.title)}</div>`;
-      const word = t.est.from === 'none' ? '?' : `${t.est.from === 'similar' ? '≈' : ''}${num(t.est.hours)} ч`;
-      const why = t.est.from === 'none' ? 'оценки нет, рисуем час' : t.est.from === 'similar' ? 'по похожим задачам' : 'прикидка';
+      const word = t.est.from === 'none' ? '?' : `${t.est.from === 'similar' ? '≈' : ''}${inHours(t.est.hours)}`;
+      const why = t.est.from === 'none' ? W.whyNone : t.est.from === 'similar' ? W.whySimilar : W.whyHand;
       bars += `<div class="job ${t.kind} ${t.est.from === 'none' ? 'none' : ''} ${live(t) ? 'live' : ''}" data-open="${t.id}" data-kin="${t.id}"
         style="left:${t.from * px}px;top:${y + 5}px;width:${Math.max(10, (t.to - t.from) * px)}px"
         title="${esc(t.title)}, ${word}: ${why}">${(t.to - t.from) * px > 44 ? word : ''}<i class="edge"></i><i class="dot"></i></div>`;
@@ -55,11 +57,11 @@ export function drawGantt(el, S, { px, all }) {
     const [a, b] = [at.get(d.blocker), at.get(d.blocked)];
     if (!a || !b) continue;
     const path = link(a.x2, a.y, b.x1, b.y);
-    arrows += `<path class="hit" data-cut="${d.blocker},${d.blocked}" d="${path}"><title>Убрать связь #${d.blocker} → #${d.blocked}</title></path>
+    arrows += `<path class="hit" data-cut="${d.blocker},${d.blocked}" d="${path}"><title>${esc(W.cut(d.blocker, d.blocked))}</title></path>
       <path class="link" data-link="${d.blocker},${d.blocked}" d="${path}" marker-end="url(#tip)"/>`;
   }
   let marks = '';
-  for (let h = 0; (span - h) * px > 50; h += step) marks += `<span style="left:${h * px}px">${h ? `+${h} ч` : 'сейчас'}</span>`;
+  for (let h = 0; (span - h) * px > 50; h += step) marks += `<span style="left:${h * px}px">${h ? `+${inHours(h)}` : esc(W.now)}</span>`;
   const width = span * px;
   el.innerHTML = `<div class="g">
     <div class="g-corner"></div><div class="g-hours" style="width:${width}px">${marks}</div>
@@ -69,10 +71,9 @@ export function drawGantt(el, S, { px, all }) {
     </div></div>`;
 }
 
-const num = n => String(Math.round(n * 10) / 10).replace('.', ',');
 const groupOf = (t, S) => S.milestones.find(m => m.id === t.milestone_id && !m.done_at)?.id;
 
-/** Все, кого ждём, и все, кто ждёт нас. */
+/** Everyone we wait for and everyone who waits for us. */
 function kin(id, deps) {
   const found = new Set([id]);
   for (const [from, to] of [['blocked', 'blocker'], ['blocker', 'blocked']]) {
@@ -128,11 +129,11 @@ export function wireGantt(el, get) {
     }
     const move = ev => {
       if (stretch) {
-        // Коротким делам шаг мельче, иначе из часа не сделать пятнадцать минут.
+        // Short tasks get a finer step, otherwise an hour could not become fifteen minutes.
         const raw = (startWidth + ev.clientX - startX) / px;
         hours = Math.max(0.25, raw < 2 ? Math.round(raw * 4) / 4 : Math.round(raw * 2) / 2);
         job.style.width = `${Math.max(10, hours * px)}px`;
-        job.firstChild.nodeType === 3 ? (job.firstChild.data = `${num(hours)} ч`) : job.prepend(`${num(hours)} ч`);
+        job.firstChild.nodeType === 3 ? (job.firstChild.data = inHours(hours)) : job.prepend(inHours(hours));
         return;
       }
       const r = area.getBoundingClientRect();

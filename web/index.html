@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="{{lang}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,26 +12,26 @@
 <body>
 <header>
   <div class="brand"><i></i>LightVPM</div>
-  <select id="project" aria-label="Проект"></select>
+  <select id="project" aria-label="{{project}}"></select>
   <nav>
-    <button data-tab="sprint">Спринт</button>
-    <button data-tab="gantt">Гант</button>
-    <button data-tab="marks">Вехи и релизы</button>
+    <button data-tab="sprint">{{sprint}}</button>
+    <button data-tab="gantt">{{gantt}}</button>
+    <button data-tab="marks">{{marks}}</button>
   </nav>
   <span class="grow"></span>
   <button id="inbox" class="ask" hidden></button>
-  <button id="archive" class="quiet">Архив</button>
+  <button id="archive" class="quiet">{{archive}}</button>
 </header>
-<p id="offline" hidden>Доска не отвечает. Запусти LightVPM.cmd, и она подхватится сама.</p>
+<p id="offline" hidden>{{offline}}</p>
 
 <main id="sprint" class="view" hidden>
   <section class="col backlog" data-drop="col:backlog">
-    <h2>Бэклог <b id="backlog-count"></b></h2>
-    <form id="quick"><input name="title" placeholder="Новая идея, Enter" aria-label="Новая идея" autocomplete="off"></form>
+    <h2>{{backlog}} <b id="backlog-count"></b></h2>
+    <form id="quick"><input name="title" placeholder="{{newIdea}}" aria-label="{{newIdea}}" autocomplete="off"></form>
     <div class="filter">
-      <input id="search" type="search" placeholder="Найти" aria-label="Найти в бэклоге">
-      <select id="kind" aria-label="Вид">
-        <option value="">всё</option><option value="idea">идеи</option><option value="task">дела</option><option value="bug">проблемы</option>
+      <input id="search" type="search" placeholder="{{find}}" aria-label="{{findInBacklog}}">
+      <select id="kind" aria-label="{{kind}}">
+        <option value="">{{all}}</option><option value="idea">{{ideas}}</option><option value="task">{{tasks}}</option><option value="bug">{{bugs}}</option>
       </select>
     </div>
     <div class="list" id="backlog-list"></div>
@@ -40,15 +40,15 @@
   <section id="plan" hidden>
     <div class="plan-form">
       <div id="last"></div>
-      <h1>Собираем спринт</h1>
-      <label>Название<input id="sprint-name" autocomplete="off"></label>
-      <label>Ради чего<textarea id="sprint-goal" rows="3" placeholder="Одна фраза: что изменится, когда закончим"></textarea></label>
+      <h1>{{planTitle}}</h1>
+      <label>{{name}}<input id="sprint-name" autocomplete="off"></label>
+      <label>{{goal}}<textarea id="sprint-goal" rows="3" placeholder="{{goalHint}}"></textarea></label>
       <p id="plan-sum"></p>
-      <button id="start" class="main">Начать спринт</button>
+      <button id="start" class="main">{{start}}</button>
     </div>
     <div class="col" data-drop="col:todo">
-      <h2>Берём в спринт <b data-count="todo"></b></h2>
-      <div class="list" data-list="todo" data-empty="Перетащи сюда карточки из бэклога"></div>
+      <h2>{{planColumn}} <b data-count="todo"></b></h2>
+      <div class="list" data-list="todo" data-empty="{{planEmpty}}"></div>
     </div>
   </section>
 
@@ -57,25 +57,25 @@
       <div><h1 id="live-name"></h1><p id="live-goal"></p></div>
       <div class="bar" id="live-bar"><i></i></div>
       <span id="live-sum"></span>
-      <button id="finish" class="quiet">Закончить спринт</button>
+      <button id="finish" class="quiet">{{finish}}</button>
     </div>
     <div class="cols">
-      <div class="col" data-drop="col:todo"><h2>Взяли <b data-count="todo"></b></h2><div class="list" data-list="todo"></div></div>
-      <div class="col" data-drop="col:doing"><h2>Делаем <b data-count="doing"></b></h2><div class="list" data-list="doing"></div></div>
-      <div class="col" data-drop="col:review"><h2>Проверяем <b data-count="review"></b></h2><div class="list" data-list="review"></div></div>
-      <div class="col" id="demo" data-drop="col:demo" title="Тестирование с заказчиком"><h2>Демо <b data-count="demo"></b></h2><div class="list" data-list="demo"></div></div>
-      <div class="col" data-drop="col:done"><h2>Готово <b data-count="done"></b></h2><div class="list" data-list="done"></div></div>
+      <div class="col" data-drop="col:todo"><h2>{{todo}} <b data-count="todo"></b></h2><div class="list" data-list="todo"></div></div>
+      <div class="col" data-drop="col:doing"><h2>{{doing}} <b data-count="doing"></b></h2><div class="list" data-list="doing"></div></div>
+      <div class="col" data-drop="col:review"><h2>{{review}} <b data-count="review"></b></h2><div class="list" data-list="review"></div></div>
+      <div class="col" id="demo" data-drop="col:demo" title="{{demoHint}}"><h2>{{demo}} <b data-count="demo"></b></h2><div class="list" data-list="demo"></div></div>
+      <div class="col" data-drop="col:done"><h2>{{done}} <b data-count="done"></b></h2><div class="list" data-list="done"></div></div>
     </div>
   </section>
 </main>
 
 <main id="gantt" class="view" hidden>
   <div class="tools">
-    <p>Часы от «сейчас», примерно. Потяни за кружок справа к другой задаче, чтобы она ждала эту. За край полосы меняется прикидка, щелчок по стрелке убирает связь.</p>
+    <p>{{ganttHint}}</p>
     <span class="grow"></span>
-    <label class="check"><input type="checkbox" id="g-all"> весь бэклог</label>
-    <div class="zoom" role="group" aria-label="Масштаб">
-      <button data-zoom="14">мелко</button><button data-zoom="34">средне</button><button data-zoom="72">крупно</button>
+    <label class="check"><input type="checkbox" id="g-all"> {{wholeBacklog}}</label>
+    <div class="zoom" role="group" aria-label="{{zoom}}">
+      <button data-zoom="14">{{small}}</button><button data-zoom="34">{{medium}}</button><button data-zoom="72">{{large}}</button>
     </div>
   </div>
   <div id="g-scroll"></div>

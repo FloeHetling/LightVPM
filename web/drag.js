@@ -1,7 +1,7 @@
-// Перетаскивание карточек. Куда можно бросать: элементы с data-drop, внутри у каждого есть .list
+// Dragging cards. They can be dropped on elements with data-drop, each has a .list inside
 export const drag = { on: false };
 
-/** Щелчок, который браузер пришлёт сразу после перетаскивания, не должен открыть карточку. */
+/** The click a browser sends right after dragging must not open the card. */
 export function swallowClick() {
   const stop = e => { e.stopPropagation(); e.preventDefault(); };
   addEventListener('click', stop, { capture: true, once: true });
@@ -56,7 +56,7 @@ export function dragCards(drop) {
       } else if (list.lastElementChild !== slot) list.append(slot);
     };
 
-    // У края список едет сам.
+    // Near the edge the list scrolls by itself.
     const tick = () => {
       if (!drag.on) return;
       const pull = (el, side) => {

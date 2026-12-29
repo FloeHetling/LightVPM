@@ -152,6 +152,10 @@ Then restart the board. Your settings, the list of projects and the tasks are no
 | `web/` | the page: `app.js`, `gantt.js`, `drag.js` |
 | `test/` | checks, run with `node --test` |
 
+## License
+
+MIT, see [LICENSE](LICENSE).
+
 ---
 
 <sub>Created by Anthropic Claude Opus 5.6 agent Vicky Hetling for Floe Hetling and his friends.</sub>

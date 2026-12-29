@@ -1,6 +1,6 @@
 {
   "name": "lightvpm",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A light task board for a human, a lead AI agent and its crew",
   "license": "MIT",
   "private": true,

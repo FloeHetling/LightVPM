@@ -12,7 +12,8 @@ There are three roles:
 - **Captain**: the lead agent you talk to. Plans the work, hands it out, checks the results.
 - **Crew**: helper agents started by the captain. Each one does its own card and brings it to review.
 
-If you are an agent, read [AGENTS.md](AGENTS.md) next.
+If you are an agent, read [AGENTS.md](AGENTS.md) next. If you want your agent to run the whole project this way on its own, take
+[the skill](#the-skill): it has the board inside.
 
 ## Quick start
 
@@ -90,6 +91,22 @@ Every command accepts:
 - `--who crew-1`: who is acting. Without it the command is signed by the captain. `LVPM_WHO` does the same.
 - `--json`: machine-readable output for the commands that show something.
 
+## The skill
+
+[`kanban-swarm-mode`](skills/kanban-swarm-mode/SKILL.md) teaches an agent the whole way of working around the board: it becomes the captain, puts
+sprints together, hands cards out to subagents in separate working copies, checks and merges their work, and shows you finished results.
+
+Download `kanban-swarm-mode.skill` from the [latest release](../../releases/latest). It is a zip archive with LightVPM inside, so you need
+nothing else but Node.js.
+
+- **Claude Code**: unpack it into `~/.claude/skills/`, so that you get `~/.claude/skills/kanban-swarm-mode/SKILL.md`.
+- **Claude app**: upload the file where you manage your skills.
+- **Another agent**: unpack it anywhere and tell the agent to read `SKILL.md`. It has to be able to start helper agents.
+
+Then say something like "put a team together and run this project in sprints".
+
+A team of agents spends noticeably more tokens than one agent, so the skill asks before it starts one, unless you asked for it yourself.
+
 ## Settings
 
 Create `settings.json` next to `lvpm.ts`. The file and every field in it are optional. These are the defaults:
@@ -151,6 +168,7 @@ Then restart the board. Your settings, the list of projects and the tasks are no
 | `lang/` | all texts, one file per language |
 | `web/` | the page: `app.js`, `gantt.js`, `drag.js` |
 | `test/` | checks, run with `node --test` |
+| `skills/` | the skill, and `pack.mjs` that packs it together with the board |
 
 ## License
 

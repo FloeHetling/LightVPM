@@ -157,3 +157,6 @@ settings (`crew` by default), otherwise the helper gets the captain's rights.
 - Run `node --test`. For the page, open a board with an invented project on another port: `LVPM_PORT`, `LVPM_PROJECTS` and `LVPM_SETTINGS`
   point to separate files, so the owner's boards stay untouched.
 - Changes in `web/` are visible after a page refresh, everything else after a restart of the board.
+- The skill in `skills/` describes the same way of working and the same commands. When you change a command or a rule, look there too.
+- For a release, commit first and then run `node skills/pack.mjs`: it packs the last commit into `kanban-swarm-mode.skill`. Attach that file to
+  the release.
